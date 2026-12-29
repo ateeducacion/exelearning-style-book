@@ -24,7 +24,7 @@ for page in [root / "index.html", *(root / "html").glob("*.html")]:
     if "edit-in-exelearning.js" not in html:
         prefix = "" if page.parent == root else "../"
         page.write_text(html.replace("</head>", f'<script src="{prefix}edit-in-exelearning.js" defer></script>\n</head>', 1))
-files = [root / name for name in ("index.html", "content.xml", "content.dtd", "search_index.js", "screenshot.png")]
+files = [root / name for name in ("index.html", "edit-in-exelearning.js", "content.xml", "content.dtd", "search_index.js", "screenshot.png")]
 for directory in ("theme", "content", "html", "idevices", "libs"):
     files.extend(file for file in (root / directory).rglob("*") if file.is_file() and not file.name.startswith("."))
 paths = sorted(set(file.relative_to(root).as_posix() for file in files))
