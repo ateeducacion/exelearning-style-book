@@ -65,10 +65,8 @@
     }
 
     function stripUrl(url) {
-        var parsed = new URL(url, location.href);
-        parsed.hash = '';
-        parsed.search = '';
-        return parsed.href;
+        // Links in a packaged preview are relative to the course, not to the frame URL.
+        return url.split(/[?#]/, 1)[0];
     }
 
     function store(key, value) {
@@ -104,7 +102,8 @@
     }
 
     function pageIndex(url) {
-        var target = stripUrl(url);
+        var current = !url && document.querySelector('#siteNav a.active');
+        var target = stripUrl(url || (current && current.href) || location.href);
         var links = document.querySelectorAll('#siteNav a[href]');
         for (var i = 0; i < links.length; i++) {
             if (stripUrl(links[i].href) === target) return i;
@@ -113,8 +112,7 @@
     }
 
     function neighbour(side) {
-        var link = document.querySelector('.nav-buttons a.nav-button-' + side);
-        return link ? link.href : null;
+        return document.querySelector('.nav-buttons a.nav-button-' + side + '[href]');
     }
 
     function element(tag, className, text) {
@@ -563,7 +561,7 @@
         clearBacks();
         if (book) book.classList.remove('book-blank');
         if (!event.viewTransition || !event.activation || !main) return;
-        var from = pageIndex(location.href);
+        var from = pageIndex();
         var to = pageIndex(event.activation.entry.url);
         if (from < 0 || to < 0 || from === to) {
             skip(event.viewTransition);
@@ -628,10 +626,10 @@
             });
     });
 
-    function leave(href, backwards) {
-        // Going back with the corner opens the previous section at its last page.
-        store(LAND_KEY, backwards ? stripUrl(href) : null);
-        location.assign(href);
+    function leave(link, backwards) {
+        // The menu position survives the change from a relative link to a new preview document.
+        store(LAND_KEY, backwards ? pageIndex(link.href) : null);
+        link.click();
     }
 
     /*
@@ -710,8 +708,8 @@
         // from a page that is being photographed for a view transition crashes Chrome's renderer.
         if (!main || !shown || dragging || running || flying || revealing || turning()) return;
         var target = spread + direction;
-        var href = target < 0 || target > spreads - 1 ? neighbour(direction < 0 ? 'left' : 'right') : null;
-        if (href) peekAt(href, direction < 0);
+        var link = target < 0 || target > spreads - 1 ? neighbour(direction < 0 ? 'left' : 'right') : null;
+        if (link) peekAt(link.href, direction < 0);
     }
 
     /* ---------- Pagination ---------- */
@@ -736,7 +734,7 @@
     function dress(set, index) {
         var current = document.querySelector('.page-counter-current-page');
         // eXe only prints its page counter with "Add pagination"; the menu always knows the section.
-        var section = current ? parseInt(current.textContent, 10) : pageIndex(location.href) + 1;
+        var section = current ? parseInt(current.textContent, 10) : pageIndex() + 1;
         var first = index * columns + 1;
         var prefix = section ? section + '·' : '';
         var last = index === spreads - 1;
@@ -856,10 +854,10 @@
         if (running) return;
         var outside = target < 0 || target > spreads - 1;
         if (outside && !gesture) {
-            var href = neighbour(target < 0 ? 'left' : 'right');
+            var link = neighbour(target < 0 ? 'left' : 'right');
             // The next document turns its own sheet; no frame is needed here.
             dropPeek();
-            if (href) leave(href, target < 0);
+            if (link) leave(link, target < 0);
             return;
         }
         if (target === spread) return;
@@ -1023,10 +1021,10 @@
         var source = spread;
         var target = source + direction;
         var outside = target < 0 || target > spreads - 1;
-        var href = outside ? neighbour(direction < 0 ? 'left' : 'right') : null;
-        if (outside && !href) return null;
+        var link = outside ? neighbour(direction < 0 ? 'left' : 'right') : null;
+        if (outside && !link) return null;
         corner = corner || (direction > 0 ? parts.next : parts.prev);
-        if (href) peekAt(href, direction < 0);
+        if (link) peekAt(link.href, direction < 0);
         var plan = turnPlan(direction > 0, columns, main.clientWidth, main.clientHeight, grab, facesFor(outside));
         var rest = pointAt(plan, 0, 0);
         var gesture = {
@@ -1108,13 +1106,13 @@
                 gesture.settle(gesture.point, pointAt(plan, 1, 0), 0, function () {
                     land(gesture);
                     arrived = true;
-                    leave(href, direction < 0);
+                    leave(link, direction < 0);
                 });
             } else if (gesture.commit && outside) {
                 // The next document finishes the turn from where the sheet was let go.
                 handoff = gesture;
                 dropPeek();
-                leave(href, direction < 0);
+                leave(link, direction < 0);
             } else {
                 gesture.settle(gesture.point, pointAt(plan, gesture.commit ? 1 : 0, 0), 0, function () {
                     if (!gesture.commit) spread = source;
@@ -1304,16 +1302,17 @@
         parts.end.innerHTML =
             '<svg width="64" height="20" viewBox="0 0 64 20" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">' +
             '<path d="M2 10h20M42 10h20"/><path d="M32 3c-5 0-8 3-8 7s3 7 8 7 8-3 8-7-3-7-8-7z"/><path d="M28 10c2-2 6-2 8 0"/></svg>';
-        var nextHref = neighbour('right');
-        var nextIndex = nextHref ? pageIndex(nextHref) : -1;
+        var next = neighbour('right');
+        var nextIndex = next ? pageIndex(next.href) : -1;
         if (nextIndex >= 0) {
             var nextTitle = document.querySelectorAll('#siteNav a[href]')[nextIndex].textContent.trim();
             var line = element('p', '', label('next', 'Next') + ': ');
             var link = element('a', '', nextTitle);
-            link.href = nextHref;
+            link.href = next.href;
             link.addEventListener('click', function (event) {
                 event.preventDefault();
-                leave(nextHref, false);
+                event.stopPropagation();
+                leave(next, false);
             });
             line.append(link);
             parts.end.append(line);
@@ -1490,7 +1489,7 @@
         });
         var hash = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
         // A frame under a sheet turned back is told by its address; it must not use up the reader's own landing.
-        if (framed ? location.hash === '#book-last' : take(LAND_KEY) === stripUrl(location.href)) spread = spreads - 1;
+        if (framed ? location.hash === '#book-last' : take(LAND_KEY) === pageIndex()) spread = spreads - 1;
         else if (hash && main.contains(hash)) spread = spreadOf(hash);
         show();
     }
